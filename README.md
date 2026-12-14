@@ -9,6 +9,8 @@ Machine workspace supports time-lapse imaging.
 
 ![Cell F7C3 in the viewer as Draw mode switches between plots, overlays and the phenotype map](docs/screen-records/cells.gif)
 
+**Visual examples** · [Single-cell views](#single-cell-views) · [Batch labeling](#4-annotation) · [Heatmaps and Map256](#heatmaps-and-map256) · [Phenotype map](#compare-populations) · [GFP spots](#gfp-spot-localization) · [Graph Engine with sample CSVs](#6-graph-engine) · [Tracing masks](#mother-machine)
+
 ## Key Features
 
 | Area | What PhenoPixel provides |
@@ -184,6 +186,16 @@ same cell, `F7C3`, so you can compare views.
 | [Map Raw](docs/screenshots/cell-map-raw.png) | The same spatial mapping at native resolution. |
 | [Distribution](docs/screenshots/database_manager8.png) | A histogram of intensities inside the contour for the selected channel. |
 
+#### Single-cell views
+
+Follow the same bright region in `F7C3` as you switch channels. **Replot**
+shows where the mesh crosses the cell. **Map 256** straightens the cell so
+you can compare the two channels at the same position along its length.
+
+| Replot · PH, FLUO1, FLUO2, Overlay | Map 256 · FLUO1, FLUO2, Overlay |
+| --- | --- |
+| ![The mesh stays aligned with F7C3 as the image channel changes](docs/screen-records/replot-channels.gif) | ![Grayscale and Jet maps of F7C3 for each channel and their overlay](docs/screen-records/map256-channels.gif) |
+
 #### Detect fluorescent spots with e-means
 
 Select **e-means spots**, choose a channel, leave tuning on **Auto** and
@@ -191,7 +203,13 @@ press **Calc**. Green crosses mark fitted centers and ellipses show the full
 width at half maximum (FWHM). The plot reports the settings chosen for the cell.
 The viewer accepts up to **10 spots per cell** in both tuning modes.
 
-![F7C3 with FLUO2 selected and the e-means spots result in the Function Panel](docs/screenshots/e-means-spots.png)
+In **e-means (spatial)**, you choose how many groups to divide the pixels into.
+In **e-means spots**, the detector finds zero spots in FLUO1 and three in
+[FLUO2](docs/screenshots/e-means-spots.png) for this cell with **Auto** tuning.
+
+| e-means (spatial) · 2 to 5 clusters | e-means spots · FLUO1 and FLUO2 |
+| --- | --- |
+| ![F7C3 divided into two, three, four and five spatial clusters](docs/screen-records/spatial-clusters.gif) | ![Auto detects zero spots in FLUO1 and marks three fitted peaks in FLUO2](docs/screen-records/spot-channels.gif) |
 
 | Control | Default | Meaning |
 | --- | --- | --- |
@@ -228,7 +246,11 @@ panel shows the chosen label (`1`, `2` or `3`). The default is `1`.
   Release **Shift**, check the highlighted cells and press **Apply (n)**.
   Each selected cell moves to the opposite panel.
 
-![Three Label 1 cells selected for reassignment to N/A with Apply (3)](docs/screenshots/annotation3.png)
+On a copy of `test_database.db`, [selecting three cells](docs/screenshots/annotation3.png)
+and pressing **Apply (3)** reduces the label-1 count from 92 to 89 and
+increases the `N/A` count from 139 to 142.
+
+![Shift-selecting three thumbnails, then applying the label changes to both panels](docs/screen-records/annotation-batch.gif)
 
 ### 5. Bulk Engine
 
@@ -259,6 +281,60 @@ example, choose **Heatmap**, set the label and channel, then click **Bulk heatma
 | [Map256](docs/screenshots/bulk-map256.png) | Choose **Generate map256** for a strip or **Map256 (contour)** for a population contour plot. |
 | [Raw data](docs/screenshots/bulk-raw-data.png) | Export the original pixel intensities inside each contour as CSV or JSON. |
 
+#### Heatmaps and Map256
+
+These plots use the same 198 label-1 cells from `microscope_data.db`.
+Each column shows one cell in FLUO1, with colors normalized per cell.
+**Bulk heatmap** orders cells by length in pixels. **Heatmap (rel)** aligns
+profiles by relative position and orders them by summed profile intensity.
+The same column number can therefore refer to different cells in the two plots.
+
+| Bulk heatmap · cell length in pixels | Heatmap (rel) · shared relative positions |
+| --- | --- |
+| ![Longer cells on the left and shorter cells on the right, aligned at the center](docs/screenshots/heatmap-absolute.png) | ![The same FLUO1 profiles rescaled to a common length](docs/screenshots/heatmap-relative.png) |
+
+<details>
+<summary>Compare FLUO1 and FLUO2 in individual Map256 strips and population averages</summary>
+
+**Generate map256** places one straightened cell in each vertical strip.
+The top row shows the first six strips. **Map256 (contour)** averages the
+whole population with horizontal and vertical reflections. Read the color
+scale separately for each channel. To check the original cell shapes, open
+the [aligned contour grid](docs/screenshots/contours-grid.png).
+
+| FLUO1 | FLUO2 |
+| --- | --- |
+| ![First six FLUO1 strips with broad bright regions](docs/screenshots/map256-strip-fluo1.png) | ![First six FLUO2 strips with localized bright spots](docs/screenshots/map256-strip-fluo2.png) |
+| ![FLUO1 mean intensity is highest near the middle](docs/screenshots/map256-contour-fluo1.png) | ![FLUO2 mean intensity has bright regions near both ends](docs/screenshots/map256-contour-fluo2.png) |
+
+</details>
+
+<details>
+<summary>Inspect fitted profiles with HU Separation</summary>
+
+In **Heatmap**, choose **HU Separation**. The shaded band spans the middle
+30% of the profile. With the default settings, 16.7% of these FLUO1 profiles
+have a fitted minimum in that band that passes the depth criterion (left).
+The remaining profiles appear on the right.
+
+![HU Separation overlays with fitted maxima in red and minima in blue](docs/screenshots/heatmap-separation.png)
+
+</details>
+
+<details>
+<summary>Change the FITC threshold and check the fraction against the median distribution</summary>
+
+Run **Normalized median → Calc median** for FLUO1. Each dot represents one
+cell. Switch to **FITC aggregation ratio** and press **Calc ratio** after
+each change. Raising **Threshold** from 0.30 to 0.50 increases the fraction
+below it from 0.490 to 0.848 in this example.
+
+| Normalized median | FITC aggregation ratio |
+| --- | --- |
+| ![Distribution of normalized median intensities for label 1](docs/screenshots/median-panel.png) | ![Ratio recalculated at five thresholds from 0.20 to 0.7414](docs/screen-records/fitc-threshold.gif) |
+
+</details>
+
 #### Compare populations
 
 **Phenotype map** and **GFP spot localization** use the full page and have
@@ -273,19 +349,68 @@ to select a rectangle or Shift-click to toggle points. Use **Open Cell Viewer**
 to inspect a cell, **Export selected CSV** to save the measurements, or
 **Export selection JSON** to include the analysis settings.
 
-![Phenotype map comparing two databases, with F7C3 selected and its PH and FLUO1 images visible](docs/screenshots/bulk3.png)
+Here, a rectangle selects 57 of 290 label-1 cells across two databases.
+**Zoom to selection** enlarges the cluster. The panel on the right shows
+the PH and FLUO1 images for `F0C2`.
+
+![Dragging a rectangle on the phenotype map and zooming into the 57 selected cells](docs/screen-records/phenotype-zoom.gif)
+
+<details>
+<summary>Inspect the selected cells and follow F7C3 across three plot presets</summary>
+
+Click a thumbnail in **Selected cells** to inspect its source database,
+images and measurements. The export buttons apply to all 57 selected cells.
+
+![Thumbnails from the selection with CSV and JSON export controls](docs/screenshots/phenotype-selection.png)
+
+Click `F7C3` in the [full plot](docs/screenshots/bulk3.png). Switch between
+**Concentration × poles**, **Poles × midcell** and **Spread × offset** to
+see where the same cell falls on each pair of axes.
+
+![Three phenotype map presets with F7C3 in the detail panel](docs/screen-records/phenotype-presets.gif)
+
+</details>
 
 Under **Compare database distributions**, choose a **Distribution metric** to
 compare cumulative curves, medians and quartiles. **Export database summary CSV**
 uses the entire label-filtered population, even when only a few points are selected.
 
-In **GFP spot localization**, choose **Spot manual label** and **GFP channel**,
-then click **Calc**. **Position axis** switches between distance from the nearest
-pole and position along the full cell. **Distribution measure** switches
-between cell frequency and spot count. This example shows 77 spots in the
-first 40 label-1 cells from `260218_SK326_Gen_90min.db` (FLUO1).
+<details>
+<summary>Compare intensity entropy, polar enrichment, length and area</summary>
 
-![GFP spot localization with the nearest-pole map and cell frequencies](docs/screenshots/gfp-spot-localization.png)
+For [Cell length (px)](docs/screenshots/phenotype-length.png), the medians
+are 58.95 px for `microscope_data.db` (198 cells) and 66.91 px for
+`test_database.db` (92 cells). Each curve reaches 1 at its own maximum.
+
+![Cumulative distributions and quartiles updating as the metric changes](docs/screen-records/phenotype-distributions.gif)
+
+</details>
+
+#### GFP spot localization
+
+Choose **Spot manual label** and **GFP channel**, then click **Calc**.
+For FLUO2 in `microscope_data.db`, 185 of 198 label-1 cells have at least
+one detected spot, with 373 spots in total.
+
+- **Position axis** folds positions toward the nearest pole or shows the
+  full length. The two ends in the full-length view have no assigned polarity.
+- **Distribution measure** counts each cell once per bin in **Cells with a spot (%)**.
+  **Spot count** counts every spot, including multiple spots in one cell.
+
+![Switching from nearest pole to full length, then from cell frequencies to spot counts](docs/screen-records/spot-positions.gif)
+
+<details>
+<summary>Check a spot against the cell images or compare a smaller FLUO1 example</summary>
+
+Select a row below the histogram to view the PH and fluorescence crops.
+Use **Open cell viewer** to inspect the cell in other draw modes.
+
+![Cell F15C1 selected in the spot rows with its PH and FLUO2 images](docs/screenshots/spot-detail.png)
+
+This [FLUO1 example](docs/screenshots/gfp-spot-localization.png) shows
+77 spots in the first 40 label-1 cells from `260218_SK326_Gen_90min.db`.
+
+</details>
 
 ### 6. Graph Engine
 
@@ -295,7 +420,26 @@ or more exports, then click **Analyze**. **HU aggregation ratio** shows mean len
 heatmaps and distributions. To calculate **Nagg Rate**, also supply a control
 with **Select control CSV**. Without a control the rate appears as a dash.
 
-![Graph Engine results for a heatmap CSV without a control](docs/screenshots/graph-engine.png)
+**Try it without an ND2 file.** Download the three label-1 exports below
+using **Download raw file** on GitHub, or use the copies in `docs/examples/`.
+
+| Heatmap CSV | Source | Cells |
+| --- | --- | ---: |
+| [reference-fluo1.csv](docs/examples/reference-fluo1.csv) | `microscope_data.db` · FLUO1 | 198 |
+| [reference-fluo2.csv](docs/examples/reference-fluo2.csv) | `microscope_data.db` · FLUO2 | 198 |
+| [test-fluo1.csv](docs/examples/test-fluo1.csv) | `test_database.db` · FLUO1 | 92 |
+
+1. Select all three files and click **Analyze**. The two reference rows
+   show the same mean length (3.93 µm) but different fluorescence profiles.
+2. Choose `reference-fluo1.csv` again under **Select control CSV** and rerun
+   **Analyze**. **Nagg Rate** now shows a percentage for each row.
+
+The control here demonstrates the interface. For experimental comparisons,
+choose a control matched to your samples and fluorescence channel.
+
+![Graph Engine analyzing three CSVs, first without a control and then with reference-fluo1.csv](docs/screen-records/graph-control.gif)
+
+Still images · [One file without a control](docs/screenshots/graph-engine.png) · [Three files with a control](docs/screenshots/graph-multiple.png)
 
 ### Mother Machine
 
@@ -310,6 +454,17 @@ For time-lapse ND2 files, start at **Home → Mother Machine**.
   supported channel layout and stored data.
 
 ![Mother Machine ND2 files with Extract cells, Review cells and Re-extract](docs/screenshots/mother-machine.png)
+
+In **Create dataset**, click **Resume** under
+[Existing teaching datasets](docs/screenshots/mother-datasets.png).
+Choose **Trace**, click around the cell and press **Finish contour** or
+**Enter**. Check the colored mask, then press **Confirm & Next**. After the
+last frame, **Download SQLite** saves the reviewed dataset.
+
+This editor demo uses a one-frame teaching dataset made from the saved PH
+crop of `F7C3`. The clicks follow its stored outline.
+
+![Tracing the outline of F7C3, confirming the mask and reaching Download SQLite](docs/screen-records/mother-machine-trace.gif)
 
 ### Example outputs
 
