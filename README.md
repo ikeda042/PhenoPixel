@@ -1,23 +1,13 @@
 # PhenoPixel
 
-PhenoPixel is a FastAPI + React application for microscopy single-cell
-extraction, annotation, visualization, and batch phenotype analysis. It is
-designed around ND2 microscopy workflows: upload an ND2 file, extract cell
-contours, clean labels, inspect individual cells, and export population-level
-shape and fluorescence descriptors.
+[日本語](Readme_ja.md) · [Quick start](#quick-start) · [Workflow](#workflow) · [Methods](#methods)
 
-The montage below shows a label-1 cell population from `microscope_data.db`.
-The overlay renders `fluo1` as magenta and `fluo2` as green without scale bars,
-with display intensity balanced per cell while avoiding saturation.
+PhenoPixel is a FastAPI and React application for single-cell microscopy.
+Extract cells from ND2 files, review labels, inspect fluorescence in individual
+cells and compare populations across SQLite databases. The separate Mother
+Machine workspace supports time-lapse imaging.
 
-![Manual Label 1 Overlay Fluo montage](docs/images/manual-label1-overlay-fluo-montage.png)
-
-![Manual Label 1 Replot montage](docs/images/manual-label1-replot-montage.png)
-
-![Cell extraction preview](docs/screen-records/cell-extraction.preview.gif)
-
-![Cell database preview](docs/screen-records/cells.gif)
-
+![Cell F7C3 in the viewer as Draw mode switches between plots, overlays and the phenotype map](docs/screen-records/cells.gif)
 
 ## Key Features
 
@@ -28,7 +18,8 @@ with display intensity balanced per cell while avoiding saturation.
 | Annotation | Review auto-detected cells and relabel single cells or debris in bulk. |
 | Cell viewer | Inspect phase, fluorescence, overlays, replot views, fluorescent spots, heatmaps, map views, distributions, and raw images per cell. |
 | Bulk analysis | Export and visualize cell length, area, fluorescence intensity summaries, heatmap vectors, contours, Map256 strips, raw intensities, and JSON/CSV data. |
-| Research reporting | Keep database files, exports, screenshots, and method formulas close to the analysis code for reproducible reporting. |
+| Graph Engine | Analyze heatmap CSV files and compare distributions with an optional control. |
+| Mother Machine | Review time-lapse images by field, channel and time frame, and prepare training datasets. |
 
 ## Requirements
 
@@ -37,7 +28,7 @@ with display intensity balanced per cell while avoiding saturation.
 | Python | Local launch examples use `python3.14`; the Docker backend image uses Python 3.11. |
 | Node.js / npm | Required for the React frontend, Docusaurus docs build, and Storybook screenshots. Dependency versions are locked in `frontend/package-lock.json`. |
 | SQLite | Used for extracted cell databases through SQLAlchemy. |
-| OpenCV system libraries | Local installs use `opencv-python`; Docker also installs `libgl1` and `libglib2.0-0`. |
+| OpenCV system libraries | Local installs use `opencv-python-headless`. Docker also installs `libgl1` and `libglib2.0-0`. |
 
 ## Quick Start
 
@@ -75,6 +66,7 @@ npm install --legacy-peer-deps
 | --- | --- |
 | Backend | http://localhost:3000 |
 | Frontend dev server | http://localhost:3001 |
+| Documentation | http://localhost:3001/docs/ (proxied to port 3002) |
 | API base | http://localhost:3000/api/v1 |
 | Swagger UI | http://localhost:3000/api/v1/docs |
 | OpenAPI JSON | http://localhost:3000/api/v1/openapi.json |
@@ -86,119 +78,120 @@ npm install --legacy-peer-deps
 | --- | --- |
 | Primary input | `.nd2` files. Upload through the UI or place them under `backend/app/nd2files/`. |
 | Filename rules | Only `.nd2` is accepted; path components are stripped and dots in stems are normalized during processing. |
-| Channel/layer modes | `single`, `dual`, `dual(reversed)`, `triple`, and `quad` are supported by the extraction UI/API. |
-| Metadata | ND2 metadata can be viewed from the ND2 Manager. Channel count may be inferred when the metadata exposes it. |
+| Mode | **Single Layer**, **Dual Layer**, **Dual Layer (Reversed)**, **Triple Layer** or **Quad Layer**. |
+| Metadata | On **ND2 Files**, choose **Metadata**. Cell Extraction uses the channel count to suggest a mode. |
 | Time/Z data | The parser can expose ND2 frame metadata, but cell extraction expects the selected layer mode to match the frame/channel organization. Validate previews before running large jobs. |
 
 ## Workflow
 
-### 1. ND2 Manager
+On **Home**, choose **Single-cell analysis** for individual cells or
+**Mother Machine** for time-lapse experiments. Each section has its own
+**Cell Extraction** link, files and databases.
 
-Manage ND2 files: upload datasets, inspect metadata, delete old files, and open
-a selected ND2 file in Cell Extraction.
+**Try the viewer without an ND2 file.** Open **Database Console** and click
+**Access** on the bundled `test_database.db` row. The two-channel fluorescence
+examples below use the `microscope_data.db` cells from the
+[reference dataset](backend/autoannotation/testdata/autoannotation_testdata.db).
 
-![ND2 manager](docs/screenshots/nd2manager1.png)
+![Home with Single-cell analysis, Mother Machine, Resources and Activity](docs/screenshots/home.png)
+
+**Resources** links to **File Manager**, **Documentation** and **GitHub**.
+Home requests a `git pull --ff-only` on the backend when it opens. The header's
+**Update** button requests the same update and reloads the page on success.
+
+### 1. ND2 Files
+
+Choose **Single-cell analysis → Cell Extraction → Upload ND2**. Find the file
+by name, then choose **Metadata** to check its channels, **ND2 viewer** to
+inspect frames and export a crop, or **Extract cells** to configure extraction.
+
+![ND2 Files with search, Upload ND2 and actions for each file](docs/screenshots/nd2manager1.png)
+
+The ND2 file lists and extraction job responses in these examples are simulated.
+The running frontend displays saved preview frames and cell images.
 
 ### 2. Cell Extraction
 
-Choose the layer mode, objective scale, Canny threshold (`param1`), crop size,
-and Auto Annotation setting, then start extraction. The backend creates contour
-previews and one or more SQLite databases for downstream analysis.
+In **Extraction Settings**, check the suggested **Mode** against the channel
+order and select the **Objective**. **Large Image Split** uses metadata by
+default. Choose **Manual** to set **Columns (X)** and **Rows (Y)**, or
+**No split** to keep each frame intact.
 
-![Cell extraction setup](docs/screenshots/cell_extraction1.png)
+Set **Param1** (Canny threshold) and **Image Size** (crop width in pixels).
+Leave **Auto Annotation** checked to [assign initial labels](#auto-annotation-model),
+then click **Extract Cells**. Use **Close** to skip the rest of the
+[automatic label preview](docs/screenshots/cell_extraction2.png).
 
-When extraction finishes, review the preview frames. If contours are poor,
-adjust parameters and re-extract.
+![Extraction settings and the frame slider in Extraction Preview](docs/screen-records/cell-extraction.preview.gif)
 
-![Auto annotation processing](docs/screenshots/cell_extraction2.png)
+Use the slider in **Extraction Preview** to check the green contours on several
+frames. Compare the [settings](docs/screenshots/cell_extraction1.png) and
+[completed extraction](docs/screenshots/cell_extraction3.png).
+Adjust the settings and click **Re-extract** if needed.
 
-![Extraction results and next actions](docs/screenshots/cell_extraction3.png)
+> [!IMPORTANT]
+> **Go to annotation** deletes the source ND2 on the server before opening
+> Annotation. To keep the uploaded file, choose **Go to database**, then
+> **Annotation** on the database row. Extraction itself keeps the source file.
 
-### 3. Database Manager
+### 3. Database Console
 
-Cell databases generated by extraction can be uploaded, downloaded, renamed,
-deleted, and opened for cell-level review.
+**Database Console** opens **Databases**. Use **Upload DB** for a local `.db`
+file, the download icon for one database, or **Download ZIP** for a selection.
+The **Protected** badge on `test_database.db` means you cannot delete, rename
+or overwrite it by upload. Label and contour edits still persist.
 
-![Database manager](docs/screenshots/database_manager1.png)
+![Databases with Access, Annotation and Bulk-engine on each row](docs/screenshots/database_manager1.png)
 
-![Database access](docs/screenshots/database_manager2.png)
+Each row has three entry points.
 
-The cell viewer function panel provides these modes:
+| Action | Opens | Use it to |
+| --- | --- | --- |
+| **Access** | Cells | Inspect images and measurements for one cell at a time. |
+| **Annotation** | Annotation | Review thumbnails and move cells between labels. |
+| **Bulk-engine** | Bulk Engine | Analyze a population or compare databases. |
 
-| Mode | Description |
+#### Cells
+
+Use **Label Filter** to choose a population and **Previous**, **Next** or the
+slider to browse it. **Manual label** saves changes immediately. Outside input
+fields, **Enter** advances, **Space** goes back, and **N**, **1**, **2** or
+**3** set the label to `N/A`, `1`, `2` or `3`.
+
+![Cells showing PH, FLUO1, FLUO2 and the default Replot with Mesh on](docs/screenshots/database_manager2.png)
+
+**Contour** and **Scale** toggle the outline and scale bar. The default
+fluorescence colors are green for FLUO1 and magenta for FLUO2. **Gain** and
+**Optical boost** change the display. **Elastic contour** saves changes to the
+database. **Apply** edits the current cell and **Apply bulk** edits every cell
+matching **Label Filter**.
+
+Choose a **Draw mode** in the **Function Panel**. Each link below shows the
+same cell, `F7C3`, so you can compare views.
+
+| Draw mode | What it shows |
 | --- | --- |
-| `Contour` | Show extracted contour coordinates. |
-| `Replot` | Replot a cell in its aligned coordinate system. |
-| `e-means (spatial)` | Cluster intracellular pixel coordinates into a specified number of spatial groups. |
-| `e-means spots` | Detect compact fluorescent spots with e-means initialization and local Gaussian fitting. |
-| `Phenotype map` | Compare the current cell (red) with one point per cell in a selected manual-label population. Choose the fluorescence channel and both axes. |
-| `Overlay` | Overlay the contour on the default cell image. |
-| `Overlay Raw` | Overlay fluorescence without contour masking on the raw view. |
-| `Overlay Fluo` | Compose fluorescence channels with selectable colors. |
-| `Heatmap` | Visualize centerline-projected fluorescence intensity. |
-| `Map 256` | Render a 256-level mapped fluorescence view. |
-| `Map Raw` | Render the mapped view at native pixel scale. |
-| `Distribution` | Plot the intensity distribution for the selected cell/channel. |
+| [Contour](docs/screenshots/cell-contour.png) | The stored cell outline. |
+| [Replot](docs/screenshots/database_manager2.png) | A channel or overlay aligned to the cell's long axis. **Mesh** adds cross sections. |
+| [e-means (spatial)](docs/screenshots/e-means-spatial.png) | Spatial groups of intracellular pixels. Set **Clusters** (1–64) and press **Calc**. |
+| [e-means spots](docs/screenshots/e-means-spots.png) | Fitted fluorescence peaks in FLUO1 or FLUO2. |
+| [Phenotype map](docs/screenshots/database_manager3.png) | The current cell in red against a population. Choose the fluorescence channel, population label and both axes. |
+| [Overlay](docs/screenshots/cell-overlay.png) | Fluorescence inside the contour over the PH image. |
+| [Overlay Raw](docs/screenshots/database_manager4.png) | Fluorescence across the entire PH crop, including signal outside the contour. |
+| [Overlay Fluo](docs/screenshots/database_manager5.png) | The fluorescence channels together on a black background. |
+| [Heatmap](docs/screenshots/database_manager6.png) | Fluorescence intensity along the fitted centerline. |
+| [Map 256](docs/screenshots/database_manager7.png) | A straightened intensity map resized to 1024 × 256 pixels, with a Jet view. |
+| [Map Raw](docs/screenshots/cell-map-raw.png) | The same spatial mapping at native resolution. |
+| [Distribution](docs/screenshots/database_manager8.png) | A histogram of intensities inside the contour for the selected channel. |
 
-![Function panel modes](docs/screenshots/database_manager3.png)
+#### Detect fluorescent spots with e-means
 
-`Overlay Raw` places fluorescence-channel signal on top of the PH image, making
-it possible to check fluorescence localization against the original cell
-morphology.
+Select **e-means spots**, choose a channel, leave tuning on **Auto** and
+press **Calc**. Green crosses mark fitted centers and ellipses show the full
+width at half maximum (FWHM). The plot reports the settings chosen for the cell.
+The viewer accepts up to **10 spots per cell** in both tuning modes.
 
-![PH image with fluorescence overlay](docs/screenshots/database_manager4.png)
-
-`Overlay Fluo` shows the fluorescence channels as an overlay without the PH
-background, which is useful for inspecting signal overlap and channel-specific
-patterns.
-
-![Fluorescence channel overlay](docs/screenshots/database_manager5.png)
-
-`Heatmap` projects fluorescence intensity along the selected cell's long axis.
-The target fluorescence channel can be selected before plotting, so the same
-cell can be compared across channels.
-
-![Single-cell fluorescence heatmap](docs/screenshots/database_manager6.png)
-
-`Map 256` renders fluorescence information as a 256-level intensity map. This
-view preserves the spatial pattern inside each cell and is useful for examining
-subcellular localization, such as Nucleoid positioning.
-
-![Single-cell Map256 view](docs/screenshots/database_manager7.png)
-
-The same Map256 representation can also be used at population scale. The
-example below arranges Map256 views from the `Label 1` population in
-`microscope_data.db`, summarizing Nucleoid localization across the selected cell
-group.
-
-![Population Map256 nucleoid localization](docs/screenshots/Map256.png)
-
-`Distribution` shows a histogram of intracellular fluorescence intensities for
-the selected cell/channel.
-
-![Single-cell fluorescence intensity distribution](docs/screenshots/database_manager8.png)
-
-#### e-means spots: fluorescent spot detection
-
-`e-means spots` locates compact, approximately round fluorescence peaks inside
-the selected cell. Open the cell's **Function Panel**, select **Draw mode →
-e-means spots**, leave tuning on **Auto**, choose a fluorescence channel, and press **Calc**. The maximum spot count is
-fixed at 10. Auto selects the width range and
-acceptance thresholds for each cell; no manual σ or SNR input is required.
-The selected values appear in the result image. Choose **Manual** to override
-the width range and minimum SNR.
-
-![Replot and e-means spots for F0C5: three fluorescent peaks correspond to three accepted spots marked by green centers and FWHM outlines](docs/images/e-means-spots-f0c5-comparison.png)
-
-This example uses **F0C5** from `260218_SK326_Gen_90min.db`, with **FLUO1** in
-both panels. **Auto** with a maximum of 3 detects **3 spots**, using a width
-range of approximately **0.75–4.30 px**, **Min SNR = 4.75**, and **ΔBIC ≥ 11.41**.
-The left panel is
-the Replot image (polynomial degree 4, mesh disabled); the right panel is the
-e-means spots result. Green crosses mark fitted centers, and green ellipses
-show the fitted **full width at half maximum (FWHM)**. Both panels use the same
-cell-aligned coordinates in **pixels**, with different plot zoom and intensity
-displays. [Open this cell locally](http://localhost:3000/cells?db=260218_SK326_Gen_90min.db&cell_id=F0C5).
+![F7C3 with FLUO2 selected and the e-means spots result in the Function Panel](docs/screenshots/e-means-spots.png)
 
 | Control | Default | Meaning |
 | --- | --- | --- |
@@ -225,63 +218,108 @@ below.
 
 ### 4. Annotation
 
-Auto-detected contours may include debris or merged cells. Use Annotation to
-move cells between `N/A` and analysis labels such as `Label 1`. Click cells
-individually or use Shift-drag to select multiple cells before applying a label.
+Open **Annotation** on a database row. The left panel shows `N/A` and the right
+panel shows the chosen label (`1`, `2` or `3`). The default is `1`.
 
-![Annotation cleanup](docs/screenshots/annotation1.png)
+- **One cell** — Click a thumbnail to move it to the other panel and save
+  immediately. Compare [before](docs/screenshots/annotation1.png) and
+  [after one click](docs/screenshots/annotation2.png).
+- **Several cells** — Hold **Shift** and move the pointer across thumbnails.
+  Release **Shift**, check the highlighted cells and press **Apply (n)**.
+  Each selected cell moves to the opposite panel.
 
-![Annotation labeling](docs/screenshots/annotation2.png)
-
-![Annotation labeling multiple](docs/screenshots/annotation3.png)
+![Three Label 1 cells selected for reassignment to N/A with Apply (3)](docs/screenshots/annotation3.png)
 
 ### 5. Bulk Engine
 
-After annotation, use Bulk Engine to run population-level analysis on a selected
-label. Return to Annotation if non-single cells remain in the selected group.
+Click **Bulk-engine** in Annotation or on a database row. In the
+[initial view](docs/screenshots/bulk1.png), choose **Analysis mode** and
+check **Manual label** under **Parameter settings**. The **Preview panel**
+has independent label and channel selectors. Its **Export** button saves a
+PNG montage. Changing the preview does not change which cells are analyzed.
 
-![Bulk engine selection](docs/screenshots/bulk1.png)
+To start, leave **Cell length** selected and click **Calc length** to see
+the [box plot and density curve](docs/screenshots/bulk2.png). For a fluorescence
+example, choose **Heatmap**, set the label and channel, then click **Bulk heatmap**.
 
-![Bulk engine analysis](docs/screenshots/bulk2.png)
+![Bulk Engine with the PH preview and FLUO1 heatmap for label 1](docs/screenshots/bulk4.png)
 
-Bulk Engine modes:
-
-| Mode | Description |
+| Analysis mode | Result or action |
 | --- | --- |
-| `Phenotype map` | Compare eight fluorescence localization descriptors within/across databases using one shared channel and background correction, DB-colored scatter plots, cumulative distributions, quartile summaries, linked images and CSV/JSON exports. |
-| `GFP spot localization` | Normalize detected foci by contour-derived centerline length and local width; compare point clouds, position frequencies and per-cell patterns. Auto detection, at most 10 spots per cell; CSV and SVG exports. |
-| `Cell length` | Measure cell length in pixels from contour geometry. |
-| `Cell width` | Export mean and median full-width estimates in pixels. |
-| `Cell area` | Export cell area in pixels squared. |
-| `Normalized median` | Compute cellwise median intensity after max normalization. |
-| `FITC aggregation ratio` | Report the fraction of cells below the configured normalized-median threshold. |
-| `Entropy` | Quantify fluorescence distribution with entropy / sparsity-style metrics. |
-| `Heatmap` | Generate centerline heatmap vectors and absolute/relative heatmap plots. |
-| `Contours` | Visualize aligned contours and export transformed contour coordinates. |
-| `Map256` | Render population-level Map256 strips or contour maps. |
-| `Raw data` | Export raw pixel intensities inside each contour. |
+| [Phenotype map](docs/screenshots/bulk3.png) | Compare localization, intensity and shape measurements across one or more databases. |
+| [GFP spot localization](docs/screenshots/gfp-spot-localization.png) | Plot spot positions in cell-relative coordinates. Export spots or cells as CSV and the map as SVG. |
+| [Cell length](docs/screenshots/bulk2.png) | Measure the major-axis extent in pixels. |
+| [Cell width](docs/screenshots/bulk-cell-width.png) | Export mean and median full-width estimates in pixels. |
+| [Cell area](docs/screenshots/bulk-cell-area.png) | Measure the area inside the contour in pixels². |
+| [Normalized median](docs/screenshots/bulk-normalized-median.png) | Calculate each cell's median intensity divided by its maximum. |
+| [FITC aggregation ratio](docs/screenshots/bulk-fitc-aggregation.png) | Set **Threshold** (0–1, default `0.7414`) and use **Calc ratio** to plot the fraction below it. |
+| [Entropy](docs/screenshots/bulk-entropy.png) | Listed in the menu, but the current backend lacks its calculation and export endpoints. For fluorescence entropy, select **Intensity entropy** on a **Phenotype map** axis. |
+| [Heatmap](docs/screenshots/bulk4.png) | Export vectors as CSV or JSON, plot **Bulk heatmap** or **Heatmap (rel)**, or run **HU Separation**. |
+| [Contours](docs/screenshots/bulk5.png) | Use **Generate contours** for the aligned grid and **Export JSON** for the coordinates. |
+| [Map256](docs/screenshots/bulk-map256.png) | Choose **Generate map256** for a strip or **Map256 (contour)** for a population contour plot. |
+| [Raw data](docs/screenshots/bulk-raw-data.png) | Export the original pixel intensities inside each contour as CSV or JSON. |
 
-GFP spot localization uses cell geometry to compare foci independently of GFP brightness.
-The example below shows the first 40 label-1 cells from `260218_SK326_Gen_90min.db`
-(FLUO1): 77 detected spots, displayed by nearest-pole distance and absolute transverse position.
+#### Compare populations
 
-![GFP spot localization point cloud, cell-frequency distribution and per-cell positions](docs/screenshots/gfp-spot-localization.png)
+**Phenotype map** and **GFP spot localization** use the full page and have
+their own label controls. In **Phenotype map**, check the sources under
+**Compare databases** and click **Apply databases (n)**. Choose a shared
+fluorescence channel and background correction. Set the axes and **Color by**
+or choose a plot preset. The axes include eight localization measurements,
+normalized median intensity and four shape measurements.
 
-JSON and CSV exports are available for downstream analysis.
+Click a point to see its images and measurements. Drag from empty plot space
+to select a rectangle or Shift-click to toggle points. Use **Open Cell Viewer**
+to inspect a cell, **Export selected CSV** to save the measurements, or
+**Export selection JSON** to include the analysis settings.
 
-![Bulk engine analysis modes](docs/screenshots/bulk3.png)
+![Phenotype map comparing two databases, with F7C3 selected and its PH and FLUO1 images visible](docs/screenshots/bulk3.png)
 
-For example, `Heatmap` aggregates and visualizes fluorescence localization for
-all cells in the selected label.
+Under **Compare database distributions**, choose a **Distribution metric** to
+compare cumulative curves, medians and quartiles. **Export database summary CSV**
+uses the entire label-filtered population, even when only a few points are selected.
 
-![Bulk engine heatmap example](docs/screenshots/bulk4.png)
+In **GFP spot localization**, choose **Spot manual label** and **GFP channel**,
+then click **Calc**. **Position axis** switches between distance from the nearest
+pole and position along the full cell. **Distribution measure** switches
+between cell frequency and spot count. This example shows 77 spots in the
+first 40 label-1 cells from `260218_SK326_Gen_90min.db` (FLUO1).
 
-`Contours` mode focuses on contour geometry only. It exports aligned contour
-coordinates as JSON or CSV, making it easier to prototype and validate
-algorithms that use cell outline information without carrying fluorescence
-images or raw intensity data through the analysis pipeline.
+![GFP spot localization with the nearest-pole map and cell frequencies](docs/screenshots/gfp-spot-localization.png)
 
-![Bulk engine contour export](docs/screenshots/bulk5.png)
+### 6. Graph Engine
+
+In **Bulk Engine → Heatmap**, use **Export CSV**. From **Home**, open
+**Single-cell analysis → Graph Engine**. Use **Select CSV files** to load one
+or more exports, then click **Analyze**. **HU aggregation ratio** shows mean length,
+heatmaps and distributions. To calculate **Nagg Rate**, also supply a control
+with **Select control CSV**. Without a control the rate appears as a dash.
+
+![Graph Engine results for a heatmap CSV without a control](docs/screenshots/graph-engine.png)
+
+### Mother Machine
+
+For time-lapse ND2 files, start at **Home → Mother Machine**.
+
+- **Cell Extraction** opens a separate ND2 list. Use **Upload ND2**, then
+  **Extract cells**. Check **Iteration number** and press **Extract**. Once
+  extraction finishes, use **Review cells** to browse fields, channels and time frames.
+- **Databases** lets you review results and download the SQLite database.
+- **Create dataset** starts or resumes manual correction of training masks.
+  See the [Mother Machine guide](backend/app/mother_machine/README.md) for the
+  supported channel layout and stored data.
+
+![Mother Machine ND2 files with Extract cells, Review cells and Re-extract](docs/screenshots/mother-machine.png)
+
+### Example outputs
+
+These montages show label-1 cells from `microscope_data.db`. The fluorescence
+montage uses custom colors (FLUO1 magenta, FLUO2 green), hides scale bars
+and balances display intensity per cell. The second montage shows Replot views.
+
+![Label-1 fluorescence overlays](docs/images/manual-label1-overlay-fluo-montage.png)
+
+![Label-1 Replot montage](docs/images/manual-label1-replot-montage.png)
 
 ## Output Data
 
@@ -291,21 +329,23 @@ images or raw intensity data through the analysis pipeline.
 | Cell databases | `backend/app/databases/<nd2_stem>.db` |
 | Extracted contour previews | `backend/app/extracted_data/<nd2_stem>/<frame>.png` |
 | Cell table | SQLite table `cells`, including `cell_id`, `manual_label`, `perimeter`, `area`, `img_ph`, `img_fluo1`, `img_fluo2`, `contour`, center coordinates, objective, and pixel size. |
-| Bulk exports | JSON/CSV/PNG responses from Bulk Engine endpoints or browser downloads. |
+| Bulk exports | CSV, JSON, plots and SVG maps, depending on the selected mode. |
+| Mother Machine files | `backend/app/mother-machine-nd2files/` and `backend/app/mother-machine-databases/` |
 | Frontend production build | `frontend/dist/`; the backend serves this folder when it exists. |
 
 ## Default Parameters
 
 | Parameter | Default / current behavior |
 | --- | --- |
-| Extraction threshold `param1` | `130` |
-| Cell crop size | `200` px |
-| Default layer mode | `dual` in the UI |
-| Auto Annotation | On by default in the UI |
-| Auto Annotation width screen | second PCA variance `lambda_2 <= 120` |
-| Auto Annotation convexity screen | `hull_perimeter / perimeter > 0.85` |
+| Param1 (Canny threshold) | `130` |
+| Image Size | `200` px |
+| Mode | Suggested from ND2 metadata, with **Dual Layer** as the fallback. Select **Dual Layer (Reversed)** manually for reversed channel order. |
+| Large Image Split | **Auto (metadata)**. **Manual** starts at 4 columns × 4 rows. |
+| Auto Annotation | Checked. Uses the bundled model by default. |
+| Fallback width screen | Second PCA variance `lambda_2 <= 120` |
+| Fallback convexity screen | `hull_perimeter / perimeter > 0.85` |
 | Extraction concurrency | `CELLEXTRACTION_MAX_CONCURRENCY`, default `2` |
-| Objective presets | `100x = 0.065 um/px`, `60x = 0.108 um/px` |
+| Objective | **100x** (0.065 µm/px) by default, or **60x** (0.108 µm/px) |
 | Heatmap vector bins | `35` |
 | Centerline polynomial degree | `4` unless a request overrides it |
 | FITC aggregation cutoff | `0.7414` |
@@ -321,7 +361,7 @@ $\Omega_C$ be the set of pixels inside that contour.
 
 ### Auto Annotation Model
 
-When Auto Annotation is `On`, an additional post-processing step runs after
+When **Auto Annotation** is checked, an additional post-processing step runs after
 extraction to automatically separate single-cell candidates from debris and
 merged cells. The default backend path loads a bundled supervised model from
 `backend/autoannotation/artifacts/autoannotator.pkl` and assigns `Label 1` when
@@ -702,6 +742,14 @@ $\mu(C) > \tau_{\mathrm{PI}}$.
 
 ### 8. e-means Spots Model
 
+This comparison shows the FLUO1 Replot (left) and fitted spots (right) for
+`F0C5` in `260218_SK326_Gen_90min.db`. The archived run used a three-spot cap
+and accepted three spots (σ range 0.75–4.30 px, minimum SNR 4.75, ΔBIC ≥ 11.41).
+The current viewer fixes the cap at 10. Both panels use cell-aligned pixel
+coordinates with different zoom and intensity scales.
+
+![Replot and fitted centers with FWHM ellipses for three FLUO1 spots in F0C5](docs/images/e-means-spots-f0c5-comparison.png)
+
 The detector combines three steps:
 
 1. Estimate background by morphological opening, then find local maxima of
@@ -854,7 +902,9 @@ npm run build
 npm run lint
 ```
 
-Screenshot/storybook assets:
+To regenerate the Storybook images under `docs/images/`, run the following
+script. The README uses separate screenshots and recordings of the running app
+in `docs/screenshots/` and `docs/screen-records/`.
 
 ```sh
 ./docs/make_screenshots.sh
@@ -973,6 +1023,7 @@ Frontend:
 
 - [Cell Extraction API](backend/app/cellextraction/README.md)
 - [Database Manager API](backend/app/database_manager/README.md)
+- [Mother Machine](backend/app/mother_machine/README.md)
 - [Bulk Engine API](backend/app/bulk_engine/README.md)
 - [Frontend](frontend/README.md)
 - [Contributing](CONTRIBUTING.md)
