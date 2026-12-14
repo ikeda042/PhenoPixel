@@ -1,28 +1,175 @@
 # PhenoPixel
 
-PhenoPixel は、顕微鏡画像からの細胞抽出とバッチ解析のためのバックエンド + フロントエンドアプリである。バックエンドは `/api/v1` 配下に API を公開し、フロントエンドは各種ワークフローを実行するための UI を提供する。
+[English](README.md) · [クイックスタート](#クイックスタート) · [操作手順](#操作手順) · [手法](#手法)
 
-以下のモンタージュは、2 つの蛍光チャンネルを GFP / mCherry 風の二重染色として重ねた、細胞集団のオーバーレイ例である。fluo1 を Magenta、fluo2 を Green としてスケールバーなしで合成し、各細胞タイルの表示輝度はサチュレーションしない範囲で見やすく揃えている。
+PhenoPixel は、顕微鏡の ND2 ファイルから細胞を抽出し、ラベルの修正、蛍光画像の観察、細胞集団の比較を行うための FastAPI / React アプリです。タイムラプス画像は専用の **Mother Machine** 画面で扱います。
 
-![Manual Label 1 Overlay Fluo montage](docs/images/manual-label1-overlay-fluo-montage.png)
+![細胞 F7C3 の表示を Replot、蛍光の重ね合わせ、Phenotype map などに切り替える様子](docs/screen-records/cells.gif)
 
-![Manual Label 1 Replot montage](docs/images/manual-label1-replot-montage.png)
+## 操作手順
 
-![細胞抽出プレビュー](docs/screen-records/cell-extraction.preview.gif)
+**Home** には **Single-cell analysis** と **Mother Machine** の 2 つの入口があります。どちらにも **Cell Extraction** がありますが、ND2 ファイルとデータベースの保存先は別々です。
 
-## ND2 マネージャー
+**ND2 ファイルなしで試す場合**は、**Single-cell analysis → Database Console** を開き、同梱の `test_database.db` の行で **Access** を選びます。以下の蛍光 2 チャンネルの画面例には、[参照データ](backend/autoannotation/testdata/autoannotation_testdata.db)に含まれる `microscope_data.db` 由来の細胞を使っています。
 
-このページでは ND2 ファイルを管理する。新しいデータセットのアップロード、既存データセットの削除、そして細胞抽出に進むための特定の ND2 ファイルの選択を行える。
+![Home の Single-cell analysis、Mother Machine、Resources、Activity](docs/screenshots/home.png)
 
-![ND2 マネージャー](docs/screenshots/nd2manager1.png)
+**Resources** からは **File Manager**、**Documentation**、**GitHub** を開けます。Home を開くと、バックエンドに `git pull --ff-only` をリクエストします。ヘッダーの **Update** も同じ更新を実行し、成功するとページを再読み込みします。
 
-## 細胞抽出
+### 1. ND2 Files
 
-1. 抽出設定を行う。選択した ND2 ファイルに対して、Canny アルゴリズムのパラメータ、ROI の切り出しサイズ、蛍光レイヤー数、Auto Annotation のオン / オフを設定する。`Extract cells` を押すと抽出処理が開始される。
+**Single-cell analysis → Cell Extraction** を開き、**Upload ND2** からファイルをアップロードします。ファイル名で検索し、対象の行で操作を選びます。
 
-![細胞抽出設定](docs/screenshots/cell_extraction1.png)
+- **Metadata** でチャンネル構成などの撮影情報を確認します。
+- **ND2 viewer** でフレームを確認し、指定した範囲を PNG で保存できます。
+- **Extract cells** で抽出設定に進みます。
 
-2. 自動アノテーションの挙動。`Auto Annotation` が `On` のとき、抽出後に追加の後処理ステップが実行され、単一細胞候補とデブリ / 結合細胞を自動的に分離する。
+![ND2 Files の検索欄、アップロードボタン、ファイルごとの操作](docs/screenshots/nd2manager1.png)
+
+ND2 ファイル一覧と抽出ジョブの応答には、画面例用のテストデータを使っています。プレビューと細胞画像は保存済みのデータを現行のフロントエンドで表示したものです。
+
+### 2. Cell Extraction
+
+**Extraction Settings** で次の項目を確認し、**Extract Cells** を押します。
+
+| 設定 | 操作と初期値 |
+| --- | --- |
+| **Large Image Split** | 初期値は **Auto (metadata)**。手動で分割する場合は **Manual** を選び、**Columns (X)** と **Rows (Y)** を指定します。初期値は 4 列 × 4 行です。分割しない場合は **No split** を選びます。 |
+| **Mode** | メタデータからチャンネル数を推定し、判定できない場合は **Dual Layer** になります。2 チャンネルの順序が逆の場合は **Dual Layer (Reversed)** を選びます。**Single Layer**、**Triple Layer**、**Quad Layer** にも対応しています。 |
+| **Objective** | 初期値は **100x**（0.065 µm/px）。**60x**（0.108 µm/px）も選べます。 |
+| **Param1** | 輪郭検出に使う Canny のしきい値です。初期値は `130` です。 |
+| **Image Size** | 細胞ごとに切り出す画像の一辺です。初期値は `200` px です。 |
+| **Auto Annotation** | 初期状態ではオンです。抽出時に単一細胞の候補を `1`、それ以外を `N/A` に分類します。[判定方法](#自動アノテーション)も参照してください。 |
+
+![ND2 ファイルの選択、抽出設定、フレームごとの輪郭の確認](docs/screen-records/cell-extraction.preview.gif)
+
+[自動アノテーションのプレビュー](docs/screenshots/cell_extraction2.png)は **Close** で閉じられます。[抽出後の画面](docs/screenshots/cell_extraction3.png)では **Extraction Preview** のスライダーを動かし、複数のフレームで緑色の輪郭を確認します。輪郭が合わない場合は[抽出設定](docs/screenshots/cell_extraction1.png)を調整し、**Re-extract** を押します。
+
+> [!IMPORTANT]
+> **Go to annotation** を押すと、サーバー上の元の ND2 ファイルを削除してから Annotation に移動します。アップロードしたファイルを残す場合は、**Go to database** を選び、データベース一覧から **Annotation** を開いてください。抽出しただけでは元ファイルは削除されません。
+
+### 3. Database Console
+
+Home の **Database Console** から **Databases** を開きます。手元の `.db` は **Upload DB** で追加できます。保存するときは、1 件なら行のダウンロードアイコン、複数ならチェックを入れて **Download ZIP** を使います。
+
+同梱の `test_database.db` には **Protected** と表示され、削除、名前変更、アップロードによる上書きが制限されます。ラベルや輪郭の変更は保存されます。
+
+![Databases の各行にある Access、Annotation、Bulk-engine と保護されたサンプル DB](docs/screenshots/database_manager1.png)
+
+| 行のボタン | 移動先 | できること |
+| --- | --- | --- |
+| **Access** | Cells | 細胞を 1 つずつ表示し、画像と測定値を確認します。 |
+| **Annotation** | Annotation | サムネイルを見ながら複数の細胞のラベルを修正します。 |
+| **Bulk-engine** | Bulk Engine | ラベル別に集計し、複数のデータベースを比較します。 |
+
+#### Cells
+
+**Label Filter** で対象を絞り、**Previous**、**Next** またはスライダーで細胞を切り替えます。**Manual label** の変更はすぐに保存されます。入力欄や選択メニューにフォーカスがないときは、**Enter** で次へ、**Space** で前へ移動し、**N**、**1**、**2**、**3** でそれぞれ `N/A`、`1`、`2`、`3` に変更できます。
+
+![Cells の PH、FLUO1、FLUO2 と、初期表示の Replot](docs/screenshots/database_manager2.png)
+
+**Contour** は輪郭、**Scale** はスケールバーの表示を切り替えます。蛍光の初期色は FLUO1 が緑、FLUO2 がマゼンタです。**Gain** と **Optical boost** は表示のみに作用します。**Elastic contour** は変更した輪郭をデータベースに保存します。**Apply** は表示中の 1 細胞、**Apply bulk** は **Label Filter** に一致する全細胞が対象です。
+
+**Function Panel → Draw mode** で表示を切り替えます。表のリンクから、同じ細胞 `F7C3` の画面例を比較できます。
+
+| Draw mode | 表示内容と操作 |
+| --- | --- |
+| [Contour](docs/screenshots/cell-contour.png) | 保存されている細胞の輪郭を表示します。 |
+| [Replot](docs/screenshots/database_manager2.png) | 長軸をそろえて画像を再描画します。**Mesh** で中心線に直交する線を表示できます。 |
+| [e-means (spatial)](docs/screenshots/e-means-spatial.png) | **Clusters** に 1〜64 を指定し、**Calc** で細胞内の画素を座標に基づいて分類します。 |
+| [e-means spots](docs/screenshots/e-means-spots.png) | FLUO1 または FLUO2 の蛍光スポットを検出します。 |
+| [Phenotype map](docs/screenshots/database_manager3.png) | チャンネル、集団のラベル、横軸と縦軸を選びます。表示中の細胞は赤い点で示されます。 |
+| [Overlay](docs/screenshots/cell-overlay.png) | 輪郭内の蛍光を位相差画像（PH）に重ねます。 |
+| [Overlay Raw](docs/screenshots/database_manager4.png) | 輪郭の外側も含めて蛍光を PH に重ねます。 |
+| [Overlay Fluo](docs/screenshots/database_manager5.png) | 黒い背景に蛍光チャンネルだけを重ねます。 |
+| [Heatmap](docs/screenshots/database_manager6.png) | 中心線に沿った蛍光強度をヒートマップで表示します。 |
+| [Map 256](docs/screenshots/database_manager7.png) | 細胞の曲がりを補正した画像を 1024 × 256 px にそろえ、Jet 表示と並べます。 |
+| [Map Raw](docs/screenshots/cell-map-raw.png) | 同じ座標変換の結果を元の解像度で表示します。 |
+| [Distribution](docs/screenshots/database_manager8.png) | 選んだチャンネルの輪郭内の輝度をヒストグラムで表示します。 |
+
+**e-means spots** ではチャンネルを選び、**Auto** のまま **Calc** を押すと、細胞ごとに検出条件を決めます。**Manual** では **Min σ**、**Max σ**、**Min SNR** を調整できます。どちらも上限は 1 細胞あたり 10 個で、検出数が 0 個の場合もあります。緑の十字は中心、楕円は半値全幅（FWHM）を示します。
+
+![F7C3 の FLUO2 で e-means spots を実行した結果](docs/screenshots/e-means-spots.png)
+
+### 4. Annotation
+
+データベース一覧の **Annotation** を開くと、左に `N/A`、右に選択中のラベルの細胞が並びます。右側では `1`（初期値）、`2`、`3` を選べます。
+
+- **1 細胞ずつ変更する場合**は、サムネイルをクリックします。反対側のパネルへ移り、すぐに保存されます。[変更前](docs/screenshots/annotation1.png)と[1 回クリックした後](docs/screenshots/annotation2.png)で、左右の細胞数が変わります。
+- **複数の細胞を変更する場合**は、**Shift** を押したまま対象のサムネイルにポインターを重ねていきます。**Shift** を離し、青枠の細胞を確認して **Apply (n)** を押すと、それぞれ反対側に移ります。
+
+![Label 1 から N/A に戻す 3 細胞を選択し、Apply (3) が有効になった画面](docs/screenshots/annotation3.png)
+
+### 5. Bulk Engine
+
+Annotation またはデータベース一覧で **Bulk-engine** を押します。[初期画面](docs/screenshots/bulk1.png)では **Analysis mode** を選び、**Parameter settings** の **Manual label** を確認します。
+
+左側の **Preview panel** でラベルやチャンネルを切り替えても、右側の解析条件は変わりません。左側の **Export** は、選択した細胞を並べた画像を PNG で保存します。
+
+初期表示の **Cell length** で **Calc length** を押すと[箱ひげ図と確率密度曲線](docs/screenshots/bulk2.png)が表示されます。蛍光の分布を見る場合は **Heatmap** を選び、ラベルとチャンネルを指定して **Bulk heatmap** を押します。
+
+![左に PH のプレビュー、右にラベル 1 の FLUO1 ヒートマップを表示した Bulk Engine](docs/screenshots/bulk4.png)
+
+| Analysis mode | 解析内容と出力 |
+| --- | --- |
+| [Phenotype map](docs/screenshots/bulk3.png) | 細胞の形状、輝度、蛍光局在の指標を 1 つまたは複数のデータベースで比較します。 |
+| [GFP spot localization](docs/screenshots/gfp-spot-localization.png) | 細胞内の相対座標でスポットの位置を比較し、スポット別・細胞別の CSV とマップの SVG を出力します。 |
+| [Cell length](docs/screenshots/bulk2.png) | 主軸方向の細胞長（px）を測定します。 |
+| [Cell width](docs/screenshots/bulk-cell-width.png) | 細胞幅の平均値と中央値（px）を出力します。 |
+| [Cell area](docs/screenshots/bulk-cell-area.png) | 輪郭内の面積（px²）を測定します。 |
+| [Normalized median](docs/screenshots/bulk-normalized-median.png) | 細胞ごとの輝度の中央値を最大値で正規化します。 |
+| [FITC aggregation ratio](docs/screenshots/bulk-fitc-aggregation.png) | **Threshold**（0〜1、初期値 `0.7414`）を指定し、**Calc ratio** で正規化中央値がしきい値未満の細胞の割合を表示します。 |
+| [Entropy](docs/screenshots/bulk-entropy.png) | メニューに表示されますが、現行バックエンドにはこのモードの計算・出力用 API がありません。蛍光のエントロピーは **Phenotype map** の軸で **Intensity entropy** を選ぶと確認できます。 |
+| [Heatmap](docs/screenshots/bulk4.png) | ベクトルの CSV / JSON 出力、**Bulk heatmap**、**Heatmap (rel)**、**HU Separation** を利用できます。 |
+| [Contours](docs/screenshots/bulk5.png) | **Generate contours** で整列した輪郭を一覧表示し、**Export JSON** で座標を保存します。 |
+| [Map256](docs/screenshots/bulk-map256.png) | **Generate map256** で細胞ごとの画像を帯状に並べ、**Map256 (contour)** で集団の等高線図を描きます。 |
+| [Raw data](docs/screenshots/bulk-raw-data.png) | 輪郭内の生の画素値を CSV または JSON で出力します。 |
+
+#### 細胞集団の比較
+
+**Phenotype map** と **GFP spot localization** は画面全体を使い、各モード内でラベルを選びます。
+
+**Phenotype map** では **Compare databases** で対象にチェックを入れ、**Apply databases (n)** を押します。共通の蛍光チャンネルと背景補正を選び、両軸と **Color by** を設定します。軸には 8 種類の局在指標、正規化中央値、4 種類の形状指標を使えます。
+
+点をクリックすると細胞の画像と測定値が表示されます。散布図の余白からドラッグすると矩形範囲を選択でき、Shift を押しながら点をクリックすると選択を切り替えられます。**Open Cell Viewer** で細胞を開き、**Export selected CSV** で測定値を、**Export selection JSON** で解析条件を含む結果を保存できます。
+
+![Phenotype map で 2 つのデータベースを比較し、F7C3 の PH と FLUO1 を確認](docs/screenshots/bulk3.png)
+
+**Compare database distributions** の **Distribution metric** を選ぶと、累積分布、中央値、四分位数を比較できます。**Export database summary CSV** は、散布図の選択範囲にかかわらず、指定ラベルに一致する集団全体を対象にします。
+
+**GFP spot localization** では **Spot manual label** と **GFP channel** を選び、**Calc** を押します。**Position axis** で最も近い極からの距離と長軸全体での位置を、**Distribution measure** で細胞の割合とスポット数を切り替えられます。下図は `260218_SK326_Gen_90min.db` のラベル 1 の先頭 40 細胞を FLUO1 で解析した例です。
+
+![GFP spot localization で 77 個のスポットの位置と細胞の割合を表示](docs/screenshots/gfp-spot-localization.png)
+
+### 6. Graph Engine
+
+**Bulk Engine → Heatmap → Export CSV** でベクトルを保存します。**Home → Single-cell analysis → Graph Engine** を開き、**Select CSV files** で 1 つ以上の CSV を選んで **Analyze** を押します。**HU aggregation ratio** では平均細胞長、ヒートマップ、分布を確認できます。**Nagg Rate** を計算するには **Select control CSV** で対照ファイルも指定します。対照を省略すると、この欄は `-` になります。
+
+![Graph Engine で対照を指定せずにヒートマップの CSV を読み込んだ結果](docs/screenshots/graph-engine.png)
+
+### Mother Machine
+
+タイムラプス画像を扱う場合は **Home → Mother Machine** から始めます。
+
+- **Cell Extraction** では **Upload ND2 → Extract cells** の順に進み、**Iteration number** を確認して **Extract** を押します。抽出済みのファイルは **Review cells** から視野、チャンネル、時刻を切り替えて確認できます。
+- **Databases** では抽出結果の確認と SQLite ファイルのダウンロードができます。
+- **Create dataset** では教師データ用のマスクを手作業で修正し、途中から再開できます。対応するチャンネル配置と保存内容は [Mother Machine のガイド](backend/app/mother_machine/README.md)を参照してください。
+
+![Mother Machine 専用の ND2 一覧と Extract cells、Review cells、Re-extract](docs/screenshots/mother-machine.png)
+
+### 出力例
+
+以下は `microscope_data.db` のラベル 1 の細胞を並べた例です。1 枚目は表示色を FLUO1 がマゼンタ、FLUO2 が緑になるよう変更し、スケールバーを非表示にして細胞ごとに表示輝度を調整しています。2 枚目は Replot の画像です。
+
+![ラベル 1 の細胞の蛍光チャンネルを重ねたモンタージュ](docs/images/manual-label1-overlay-fluo-montage.png)
+
+![ラベル 1 の細胞の Replot モンタージュ](docs/images/manual-label1-replot-montage.png)
+
+## 手法
+
+PhenoPixel の定量ルーチンは、共通の単一細胞解析パイプラインに従う。すなわち、位相差画像から輪郭を検出し、細胞固有の座標系で細胞を再パラメータ化し、細胞間で直接比較可能な形状記述子や蛍光記述子を計算する。`C = {(x_i, y_i)}_{i=1}^n` を 1 細胞の輪郭点、`Ω_C` をその輪郭内部のピクセル集合とする。
+
+### 自動アノテーション
 
 通常は `backend/autoannotation/artifacts/autoannotator.pkl` に同梱された教師ありモデルを使う。このモデルは、単一の参照用 SQLite DB `backend/autoannotation/testdata/autoannotation_testdata.db`（合計 520 cells、`1` が 300、`N/A` が 220）から学習されている。特徴量には輪郭の area、perimeter、convexity、solidity、PCA、Hu moments と、PH / Fluo 画像の輪郭内外の輝度、contrast、edge density を使う。weighted kNN と L2 logistic regression の ensemble を 5-fold CV で選び、F1 `0.9608`、accuracy `0.9538`、precision `0.9423`、recall `0.9800` だった。
 
@@ -65,85 +212,6 @@ s(C) = \mathbf{1}[\lambda_2 \le 120] \, \mathbf{1}[\kappa(C) > 0.85].
 $$
 
 fallback では `s(C) = 1` のときに `Label 1` を付与し、それ以外では `N/A` を付与する。つまり、横方向にコンパクトで、かつ凸形状に近い輪郭を保持し、幅が広い・ギザギザしている・デブリらしい形状を手動レビュー前に除外する。
-
-![自動アノテーション処理](docs/screenshots/cell_extraction2.png)
-
-3. 結果を確認して次に進む。抽出が完了すると、右パネルに全フレームにわたる抽出済み細胞輪郭が表示される。ここから生成された細胞データベースを開くか、細胞ラベリング（アノテーション）ページへ移動できる。輪郭がうまく抽出されていない場合（たとえば Canny パラメータが適切でない場合）は、パラメータ調整セクションで設定を見直し、`Re-extract` をクリックして再度抽出を実行する。
-
-![抽出結果と次の操作](docs/screenshots/cell_extraction3.png)
-
-## データベースマネージャー
-
-この画面には細胞抽出で生成された細胞データベースが一覧表示される。ここではデータベースのアップロードやダウンロードができ、実験のデータベースを単一ファイルとしてシステムから切り離して扱うことができる。
-
-![データベースマネージャー](docs/screenshots/database_manager1.png)
-
-特定の細胞データベース行で `Access` をクリックすると、個々の細胞ごとの情報を確認できるページに移動する。
-
-![データベースアクセス](docs/screenshots/database_manager2.png)
-
-機能パネルには次の表示モードがある。
-- `Contour`: 抽出された輪郭のみを表示する。
-- `Replot`: 保存済みデータから現在のプロットを再描画する。
-- `Overlay`: デフォルト画像の上に輪郭を重ねて表示する。
-- `Overlay Raw`: 生画像の上に輪郭を重ねて表示する。
-- `Overlay Fluo`: 蛍光画像の上に輪郭を重ねて表示する。
-- `Heatmap`: シグナル強度をヒートマップとして可視化する。
-- `Map 256`: 256 段階のマップ表示を描画する。
-- `Map Raw`: ネイティブのピクセル解像度でマップ表示を描画する。
-- `Distribution`: 選択した細胞または領域の値分布を表示する。
-
-![機能パネルのモード](docs/screenshots/database_manager3.png)
-
-## アノテーション
-
-自動検出された輪郭には、デブリや結合細胞（単一細胞ではないもの）が含まれることがあるため、これらを手動で除外する必要がある。
-
-![アノテーションのクリーンアップ](docs/screenshots/annotation1.png)
-
-`Label 1`（右パネル）を付けるには、対象となる細胞（単一細胞）をクリックするか、Shift + ドラッグで複数細胞を選択してから `Apply` を押す。右パネルのラベルはリアルタイムで更新される。`Label 1` を `N/A` に戻すこともでき、逆方向のラベリングにも対応している。
-
-![アノテーションによるラベリング](docs/screenshots/annotation2.png)
-
-![複数細胞へのアノテーション](docs/screenshots/annotation3.png)
-
-## バルクエンジン
-
-`Phenotype map` では、蛍光の集中度、極・中央への濃縮、長軸方向の広がり・偏りなど 8 種類の局在指標を散布図で比較できる。背景補正の選択にも対応する。
-複数 DB を選択し、同一チャンネル・同一背景補正で DB ごとに色分けした散布図、累積分布、中央値・四分位数を比較できる。
-点のクリックや矩形選択から PH/蛍光画像を確認し、選択細胞の指標を CSV、表示条件も含めて JSON に保存できる。
-
-アノテーション後のデータベースでは、左パネルにデフォルトの `Label 1` が付与された細胞が表示される。デブリや単一細胞でないものが混ざっている場合は、アノテーションページに戻って再ラベル付けする必要がある。単一細胞のみがラベル付けされた状態になれば、この集団に対してバッチ解析を実行できる。
-
-![バルクエンジンでの選択](docs/screenshots/bulk1.png)
-
-![バルクエンジンでの解析](docs/screenshots/bulk2.png)
-
-バルクエンジンで利用できるバッチ解析モードは次のとおりである。
-
-- `Phenotype map`: 蛍光局在を複数の指標で数値化して散布図で探索し、選択した細胞画像と指標を確認・出力する。
-- `Cell length`: 輪郭から細胞長（px）を測定する。
-- `Cell width`: 中心線から輪郭座標までの距離の平均値・中央値をそれぞれ 2 倍した全幅の推定値（px）を出力する。
-- `Cell area`: 細胞面積（px^2）を計算する。
-- `Normalized median`: 選択したチャネルについて、細胞ごとの正規化中央値強度を計算する。
-- `FITC aggregation ratio`: FITC シグナルの凝集比を計算する。
-- `Entropy`: エントロピー（1 - sparsity）を用いて強度分布を定量化する。
-- `Heatmap`: 選択したチャネルのヒートマップベクトル / プロットを生成する。
-- `Contours`: 整列済み輪郭を可視化し、輪郭座標をエクスポートする。
-- `Map256`: 細胞群にまたがる Map256 ストリップを描画する。
-- `Raw data`: 各輪郭内の生の強度値をエクスポートする。
-
-生の強度データを含む JSON エクスポートにも対応している。
-
-![バルクエンジンの解析モード](docs/screenshots/bulk3.png)
-
-たとえば `Heatmap` モードでは、選択したラベルの全細胞について GFP の局在を 1 枚のプロットに集約して可視化できる。
-
-![バルクエンジンのヒートマップ例](docs/screenshots/bulk4.png)
-
-## 手法
-
-PhenoPixel の定量ルーチンは、共通の単一細胞解析パイプラインに従う。すなわち、位相差画像から輪郭を検出し、細胞固有の座標系で細胞を再パラメータ化し、細胞間で直接比較可能な形状記述子や蛍光記述子を計算する。`C = {(x_i, y_i)}_{i=1}^n` を 1 細胞の輪郭点、`Ω_C` をその輪郭内部のピクセル集合とする。
 
 ### 1. 輪郭抽出、主軸、基底変換
 
@@ -340,6 +408,9 @@ npm run dev
 
 - バックエンド: http://localhost:3000
 - フロントエンド開発サーバー: http://localhost:3001
+- ドキュメント: http://localhost:3001/docs/ （ポート 3002 に転送）
+
+npm の依存関係が競合する場合は `npm install --legacy-peer-deps` を実行し、再度 `npm run dev` で起動します。
 
 ## ローカル URL
 
