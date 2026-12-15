@@ -6,6 +6,8 @@ PhenoPixel は、顕微鏡の ND2 ファイルから細胞を抽出し、ラベ�
 
 ![細胞 F7C3 の表示を Replot、蛍光の重ね合わせ、Phenotype map などに切り替える様子](docs/screen-records/cells.gif)
 
+**画面例** · [単一細胞の表示](#単一細胞の表示) · [一括ラベル変更](#4-annotation) · [ヒートマップと Map256](#ヒートマップと-map256) · [集団の比較](#細胞集団の比較) · [GFP スポット](#gfp-spot-localization) · [サンプル CSV で試す Graph Engine](#6-graph-engine) · [マスクの作成](#mother-machine)
+
 ## 操作手順
 
 **Home** には **Single-cell analysis** と **Mother Machine** の 2 つの入口があります。どちらにも **Cell Extraction** がありますが、ND2 ファイルとデータベースの保存先は別々です。
@@ -87,9 +89,23 @@ Home の **Database Console** から **Databases** を開きます。手元の `
 | [Map Raw](docs/screenshots/cell-map-raw.png) | 同じ座標変換の結果を元の解像度で表示します。 |
 | [Distribution](docs/screenshots/database_manager8.png) | 選んだチャンネルの輪郭内の輝度をヒストグラムで表示します。 |
 
+#### 単一細胞の表示
+
+`F7C3` のチャンネルを切り替えて、明るい部分がどこにあるかを見比べます。**Replot** では細胞を横切るメッシュを確認できます。**Map 256** では細胞の曲がりを補正し、長軸に沿った同じ位置で両チャンネルの蛍光を比較できます。
+
+| Replot · PH、FLUO1、FLUO2、Overlay | Map 256 · FLUO1、FLUO2、Overlay |
+| --- | --- |
+| ![F7C3 のメッシュを表示したままチャンネルを切り替える](docs/screen-records/replot-channels.gif) | ![F7C3 の各チャンネルと重ね合わせをグレースケールと Jet で比較](docs/screen-records/map256-channels.gif) |
+
+#### e-means によるスポット検出
+
 **e-means spots** ではチャンネルを選び、**Auto** のまま **Calc** を押すと、細胞ごとに検出条件を決めます。**Manual** では **Min σ**、**Max σ**、**Min SNR** を調整できます。どちらも上限は 1 細胞あたり 10 個で、検出数が 0 個の場合もあります。緑の十字は中心、楕円は半値全幅（FWHM）を示します。
 
-![F7C3 の FLUO2 で e-means spots を実行した結果](docs/screenshots/e-means-spots.png)
+**e-means (spatial)** では、細胞内の画素を何グループに分けるかを指定します。**e-means spots** で同じ細胞を **Auto** で解析すると、検出数は FLUO1 で 0 個、[FLUO2](docs/screenshots/e-means-spots.png) で 3 個になります。
+
+| e-means (spatial) · クラスタ数を 2 から 5 に変更 | e-means spots · FLUO1 と FLUO2 を比較 |
+| --- | --- |
+| ![F7C3 の画素を 2、3、4、5 グループに分けた結果](docs/screen-records/spatial-clusters.gif) | ![Auto で FLUO1 は 0 個、FLUO2 は 3 個のスポットを検出](docs/screen-records/spot-channels.gif) |
 
 ### 4. Annotation
 
@@ -98,7 +114,9 @@ Home の **Database Console** から **Databases** を開きます。手元の `
 - **1 細胞ずつ変更する場合**は、サムネイルをクリックします。反対側のパネルへ移り、すぐに保存されます。[変更前](docs/screenshots/annotation1.png)と[1 回クリックした後](docs/screenshots/annotation2.png)で、左右の細胞数が変わります。
 - **複数の細胞を変更する場合**は、**Shift** を押したまま対象のサムネイルにポインターを重ねていきます。**Shift** を離し、青枠の細胞を確認して **Apply (n)** を押すと、それぞれ反対側に移ります。
 
-![Label 1 から N/A に戻す 3 細胞を選択し、Apply (3) が有効になった画面](docs/screenshots/annotation3.png)
+`test_database.db` のコピーで [3 細胞を選択](docs/screenshots/annotation3.png)し、**Apply (3)** を押すと、ラベル 1 は 92 から 89 細胞に減り、`N/A` は 139 から 142 細胞に増えます。
+
+![Shift でサムネイルを 3 枚選び、一括変更すると左右の細胞数が変わる様子](docs/screen-records/annotation-batch.gif)
 
 ### 5. Bulk Engine
 
@@ -125,6 +143,46 @@ Annotation またはデータベース一覧で **Bulk-engine** を押します�
 | [Map256](docs/screenshots/bulk-map256.png) | **Generate map256** で細胞ごとの画像を帯状に並べ、**Map256 (contour)** で集団の等高線図を描きます。 |
 | [Raw data](docs/screenshots/bulk-raw-data.png) | 輪郭内の生の画素値を CSV または JSON で出力します。 |
 
+#### ヒートマップと Map256
+
+以下の例では、`microscope_data.db` のラベル 1 の 198 細胞を使います。ヒートマップの 1 列が 1 細胞に対応し、FLUO1 の輝度を細胞ごとに正規化して色で示します。**Bulk heatmap** では細胞長（px）の順に並びます。**Heatmap (rel)** では長軸に沿った相対位置をそろえ、輝度プロファイルの合計値の順に並びます。左右の図で同じ列番号が同じ細胞を表すとは限りません。
+
+| Bulk heatmap · 細胞長（px） | Heatmap (rel) · 細胞内の相対位置 |
+| --- | --- |
+| ![中心をそろえて左から長い順に細胞を並べたヒートマップ](docs/screenshots/heatmap-absolute.png) | ![同じ細胞の FLUO1 を共通の長さにそろえたヒートマップ](docs/screenshots/heatmap-relative.png) |
+
+<details>
+<summary>Map256 で 1 細胞ずつの蛍光と集団の平均をチャンネル別に比較する</summary>
+
+**Generate map256** では、曲がりを補正した細胞を縦向きに並べます。上段は先頭 6 細胞です。下段の **Map256 (contour)** は、上下・左右に反転した画像も含めて集団全体の平均を取った等高線図です。カラーバーの目盛りはチャンネルごとに異なります。細胞の形は[輪郭の一覧](docs/screenshots/contours-grid.png)で確認できます。
+
+| FLUO1 | FLUO2 |
+| --- | --- |
+| ![明るい領域が広がる FLUO1 の先頭 6 細胞](docs/screenshots/map256-strip-fluo1.png) | ![局所的に明るいスポットが見える FLUO2 の先頭 6 細胞](docs/screenshots/map256-strip-fluo2.png) |
+| ![中央付近の平均輝度が高い FLUO1 の等高線図](docs/screenshots/map256-contour-fluo1.png) | ![両端付近に明るい領域がある FLUO2 の等高線図](docs/screenshots/map256-contour-fluo2.png) |
+
+</details>
+
+<details>
+<summary>HU Separation で蛍光強度の曲線を見比べる</summary>
+
+**Heatmap** で **HU Separation** を押します。灰色の帯は中心から左右に 15% ずつの範囲です。この例では FLUO1 の曲線のうち、帯の中に深さの条件を満たす極小点がある 16.7% が左に、残りが右に表示されます。
+
+![HU Separation で曲線の極大点を赤、極小点を青で表示](docs/screenshots/heatmap-separation.png)
+
+</details>
+
+<details>
+<summary>FITC のしきい値を動かし、正規化中央値の分布と照らし合わせる</summary>
+
+FLUO1 で **Normalized median → Calc median** を実行します。箱ひげ図に重ねた各点が 1 細胞に対応します。**FITC aggregation ratio** に切り替え、**Threshold** を変更するたびに **Calc ratio** を押します。ここではしきい値を 0.30 から 0.50 に上げると、しきい値未満の細胞の割合が 0.490 から 0.848 に増えます。
+
+| Normalized median | FITC aggregation ratio |
+| --- | --- |
+| ![ラベル 1 の細胞ごとの正規化中央値の分布](docs/screenshots/median-panel.png) | ![しきい値を 0.20 から 0.7414 まで 5 段階で変えて割合を再計算](docs/screen-records/fitc-threshold.gif) |
+
+</details>
+
 #### 細胞集団の比較
 
 **Phenotype map** と **GFP spot localization** は画面全体を使い、各モード内でラベルを選びます。
@@ -133,19 +191,74 @@ Annotation またはデータベース一覧で **Bulk-engine** を押します�
 
 点をクリックすると細胞の画像と測定値が表示されます。散布図の余白からドラッグすると矩形範囲を選択でき、Shift を押しながら点をクリックすると選択を切り替えられます。**Open Cell Viewer** で細胞を開き、**Export selected CSV** で測定値を、**Export selection JSON** で解析条件を含む結果を保存できます。
 
-![Phenotype map で 2 つのデータベースを比較し、F7C3 の PH と FLUO1 を確認](docs/screenshots/bulk3.png)
+下の例では 2 つのデータベースからラベル 1 の 290 細胞を表示し、そのうち 57 細胞を矩形で選んで **Zoom to selection** で拡大します。右側には `F0C2` の PH と FLUO1 が表示されます。
+
+![Phenotype map で範囲をドラッグし、選択した 57 細胞を拡大](docs/screen-records/phenotype-zoom.gif)
+
+<details>
+<summary>選択した細胞の画像を確認し、3 種類の散布図で F7C3 の位置を追う</summary>
+
+**Selected cells** のサムネイルを押すと、元のデータベース名、画像、測定値を確認できます。CSV と JSON の出力対象は選択した 57 細胞すべてです。
+
+![選択した細胞のサムネイル一覧と CSV・JSON の出力ボタン](docs/screenshots/phenotype-selection.png)
+
+[散布図全体](docs/screenshots/bulk3.png)で `F7C3` を選択し、**Concentration × poles**、**Poles × midcell**、**Spread × offset** の順に軸を切り替えると、同じ細胞がそれぞれの散布図でどこに位置するかを確認できます。
+
+![右に F7C3 の詳細を表示したまま 3 種類のプリセットを切り替える](docs/screen-records/phenotype-presets.gif)
+
+</details>
 
 **Compare database distributions** の **Distribution metric** を選ぶと、累積分布、中央値、四分位数を比較できます。**Export database summary CSV** は、散布図の選択範囲にかかわらず、指定ラベルに一致する集団全体を対象にします。
 
-**GFP spot localization** では **Spot manual label** と **GFP channel** を選び、**Calc** を押します。**Position axis** で最も近い極からの距離と長軸全体での位置を、**Distribution measure** で細胞の割合とスポット数を切り替えられます。下図は `260218_SK326_Gen_90min.db` のラベル 1 の先頭 40 細胞を FLUO1 で解析した例です。
+<details>
+<summary>輝度のエントロピー、極への集積、細胞長、面積の分布を比較する</summary>
 
-![GFP spot localization で 77 個のスポットの位置と細胞の割合を表示](docs/screenshots/gfp-spot-localization.png)
+[Cell length (px)](docs/screenshots/phenotype-length.png) を選んだときの中央値は、`microscope_data.db`（198 細胞）で 58.95 px、`test_database.db`（92 細胞）で 66.91 px です。累積分布はデータベースごとに最大値で 1 に達します。
+
+![指標を切り替えると累積分布と四分位数が更新される様子](docs/screen-records/phenotype-distributions.gif)
+
+</details>
+
+#### GFP spot localization
+
+**Spot manual label** と **GFP channel** を選び、**Calc** を押します。`microscope_data.db` の FLUO2 では、ラベル 1 の 198 細胞のうち 185 細胞から計 373 個のスポットを検出しました。
+
+- **Position axis** では、最も近い極からの距離と長軸全体での位置を切り替えます。長軸表示の左右の端に極性の区別はありません。
+- **Distribution measure** の **Cells with a spot (%)** では、同じ区間にスポットが複数あっても 1 細胞として数えます。**Spot count** ではスポットを 1 個ずつ数えます。
+
+![最寄りの極からの距離を長軸全体での位置に切り替え、細胞の割合とスポット数を比較](docs/screen-records/spot-positions.gif)
+
+<details>
+<summary>個別の細胞画像と照合する、または FLUO1 の少数例を見る</summary>
+
+ヒストグラムの下で細胞の行を選ぶと、PH と蛍光画像が表示されます。**Open cell viewer** を押すと、ほかの描画モードでも確認できます。
+
+![F15C1 の行を選択し、スポットの位置と PH・FLUO2 画像を確認](docs/screenshots/spot-detail.png)
+
+[FLUO1 の例](docs/screenshots/gfp-spot-localization.png)では、`260218_SK326_Gen_90min.db` のラベル 1 の先頭 40 細胞から 77 個のスポットを検出しています。
+
+</details>
 
 ### 6. Graph Engine
 
 **Bulk Engine → Heatmap → Export CSV** でベクトルを保存します。**Home → Single-cell analysis → Graph Engine** を開き、**Select CSV files** で 1 つ以上の CSV を選んで **Analyze** を押します。**HU aggregation ratio** では平均細胞長、ヒートマップ、分布を確認できます。**Nagg Rate** を計算するには **Select control CSV** で対照ファイルも指定します。対照を省略すると、この欄は `-` になります。
 
-![Graph Engine で対照を指定せずにヒートマップの CSV を読み込んだ結果](docs/screenshots/graph-engine.png)
+**ND2 ファイルなしで試す場合**は、以下のラベル 1 の CSV を GitHub の **Download raw file** からダウンロードするか、リポジトリの `docs/examples/` にあるファイルを使います。
+
+| ヒートマップの CSV | 出力元 | 細胞数 |
+| --- | --- | ---: |
+| [reference-fluo1.csv](docs/examples/reference-fluo1.csv) | `microscope_data.db` · FLUO1 | 198 |
+| [reference-fluo2.csv](docs/examples/reference-fluo2.csv) | `microscope_data.db` · FLUO2 | 198 |
+| [test-fluo1.csv](docs/examples/test-fluo1.csv) | `test_database.db` · FLUO1 | 92 |
+
+1. 3 ファイルをすべて選び、**Analyze** を押します。参照データの 2 行は平均細胞長がともに 3.93 µm で、蛍光の分布は異なります。
+2. **Select control CSV** で `reference-fluo1.csv` をもう一度選び、**Analyze** を押します。各行の **Nagg Rate** に割合が表示されます。
+
+ここでの対照ファイルの指定は操作例です。実験データを比較するときは、試料と蛍光チャンネルに合った対照を選んでください。
+
+![Graph Engine で 3 件の CSV を解析し、対照を追加して再計算](docs/screen-records/graph-control.gif)
+
+静止画 · [1 ファイル、対照なし](docs/screenshots/graph-engine.png) · [3 ファイル、対照あり](docs/screenshots/graph-multiple.png)
 
 ### Mother Machine
 
@@ -156,6 +269,12 @@ Annotation またはデータベース一覧で **Bulk-engine** を押します�
 - **Create dataset** では教師データ用のマスクを手作業で修正し、途中から再開できます。対応するチャンネル配置と保存内容は [Mother Machine のガイド](backend/app/mother_machine/README.md)を参照してください。
 
 ![Mother Machine 専用の ND2 一覧と Extract cells、Review cells、Re-extract](docs/screenshots/mother-machine.png)
+
+**Create dataset** の [Existing teaching datasets](docs/screenshots/mother-datasets.png) で **Resume** を押します。**Trace** を選んで細胞の周囲を順にクリックし、**Finish contour** または **Enter** で輪郭を閉じます。色付きのマスクを確認して **Confirm & Next** を押します。最後のフレームまで確認すると、**Download SQLite** から教師データを保存できます。
+
+この編集デモには、保存済みの `F7C3` の PH 画像から作った 1 フレームの練習用データを使い、元の輪郭に沿って点を打っています。
+
+![F7C3 の輪郭をなぞり、マスクを確定して Download SQLite が表示されるまで](docs/screen-records/mother-machine-trace.gif)
 
 ### 出力例
 
